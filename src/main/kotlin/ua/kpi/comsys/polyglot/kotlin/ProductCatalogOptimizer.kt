@@ -1,12 +1,17 @@
 package ua.kpi.comsys.polyglot.kotlin
 
 import java.math.BigDecimal
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executors
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExecutorCoroutineDispatcher
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.future.future
 import ua.kpi.comsys.polyglot.java.JavaProductRepository
 import ua.kpi.comsys.polyglot.java.PricingSummary
 import ua.kpi.comsys.polyglot.java.ProductBatchQuery
@@ -23,6 +28,8 @@ class ProductCatalogOptimizer(
     private val LoomDispatcher: ExecutorCoroutineDispatcher =
         Executors.newVirtualThreadPerTaskExecutor().asCoroutineDispatcher()
 
+    private val scope = CoroutineScope(SupervisorJob() + LoomDispatcher)
+
     /**
      * Looks up all products of the [query] in parallel and sums up their prices.
      *
@@ -37,12 +44,39 @@ class ProductCatalogOptimizer(
             PricingSummary(prices.size, sum, listOf(query.categoryFilter()))
         }
 
-    /** Shuts down the virtual-thread executor. Repeated calls have no effect. */
+    /**
+     * Java-friendly facade over [calculateBatchValue] for the [DEFAULT_CATEGORY].
+     *
+     * Arguments are validated before the calculation starts, so invalid input fails in the calling thread.
+     * After [close] the returned future is already cancelled.
+     *
+     * @throws IllegalArgumentException if [defaultPrice] is negative or [productIds] contains `null`
+     */
+    @JvmOverloads
+    @Throws(IllegalArgumentException::class)
+    fun calculateBatchValueAsync(
+        productIds: List<Long>,
+        defaultPrice: BigDecimal = BigDecimal.TEN
+    ): CompletableFuture<PricingSummary> {
+        require(defaultPrice.signum() >= 0) { "defaultPrice must not be negative" }
+        // Java callers can pass null elements despite the non-null Kotlin type.
+        val uncheckedIds: List<Long?> = productIds
+        require(uncheckedIds.none { it == null }) { "productIds must not contain null" }
+
+        val query = ProductBatchQuery(productIds, DEFAULT_CATEGORY)
+        return scope.future { calculateBatchValue(query, defaultPrice) }
+    }
+
+    /** Cancels running calculations and shuts down the virtual-thread executor. Repeated calls have no effect. */
     override fun close() {
+        scope.cancel()
         LoomDispatcher.close()
     }
 
     companion object {
+        /** Category label used when the caller does not specify one. */
+        const val DEFAULT_CATEGORY: String = "ALL"
+
         /** Creates an optimizer backed by the given [repository]. */
         @JvmStatic
         fun create(repository: JavaProductRepository): ProductCatalogOptimizer = ProductCatalogOptimizer(repository)
