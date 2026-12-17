@@ -38,7 +38,7 @@ class ProductCatalogOptimizerTest {
 
     @Test
     fun `unknown products are valued at the default price`() = runBlocking {
-        val summary = optimizer.calculateBatchValue(query(404L, 405L), DEFAULT_PRICE)
+        val summary = optimizer.calculateBatchValue(query(UNKNOWN_ID, OTHER_UNKNOWN_ID), DEFAULT_PRICE)
 
         assertEquals(BigDecimal("11.00"), summary.totalCatalogValue())
         assertEquals(2, summary.processedCount())
@@ -46,7 +46,7 @@ class ProductCatalogOptimizerTest {
 
     @Test
     fun `known and unknown products can be mixed`() = runBlocking {
-        val summary = optimizer.calculateBatchValue(query(1L, 404L, 2L), DEFAULT_PRICE)
+        val summary = optimizer.calculateBatchValue(query(1L, UNKNOWN_ID, 2L), DEFAULT_PRICE)
 
         assertEquals(BigDecimal("254.99"), summary.totalCatalogValue())
         assertEquals(3, summary.processedCount())
@@ -70,7 +70,7 @@ class ProductCatalogOptimizerTest {
     @Test
     fun `products are looked up in parallel`() = runBlocking {
         val elapsed = measureTime {
-            optimizer.calculateBatchValue(query(*LongArray(10) { it + 1L }), DEFAULT_PRICE)
+            optimizer.calculateBatchValue(ProductBatchQuery((1L..10L).toList(), "ALL"), DEFAULT_PRICE)
         }
 
         assertTrue(elapsed < 1.seconds, "elapsed: $elapsed")
@@ -78,7 +78,7 @@ class ProductCatalogOptimizerTest {
 
     @Test
     fun `repository is called only from virtual threads`() = runBlocking {
-        optimizer.calculateBatchValue(query(1L, 2L, 404L), DEFAULT_PRICE)
+        optimizer.calculateBatchValue(query(1L, 2L, UNKNOWN_ID), DEFAULT_PRICE)
 
         assertEquals(listOf(true, true, true), repository.virtualThreadFlags.toList())
     }
@@ -97,6 +97,15 @@ class ProductCatalogOptimizerTest {
 
         assertFailsWith<CancellationException> { future.join() }
         assertTrue(repository.virtualThreadFlags.isEmpty())
+    }
+
+    @Test
+    fun `running async calculation is cancelled by close`() {
+        val future = optimizer.calculateBatchValueAsync(listOf(1L))
+
+        optimizer.close()
+
+        assertFailsWith<CancellationException> { future.join() }
     }
 
     @Test
@@ -120,6 +129,8 @@ class ProductCatalogOptimizerTest {
     }
 
     private companion object {
+        const val UNKNOWN_ID = 404L
+        const val OTHER_UNKNOWN_ID = 405L
         val DEFAULT_PRICE = BigDecimal("5.50")
     }
 }

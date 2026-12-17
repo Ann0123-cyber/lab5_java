@@ -48,7 +48,7 @@ class ProductCatalogOptimizer(
      * Java-friendly facade over [calculateBatchValue] for the [DEFAULT_CATEGORY].
      *
      * Arguments are validated before the calculation starts, so invalid input fails in the calling thread.
-     * After [close] the returned future is already cancelled.
+     * After [close] the returned future completes with a cancellation exception.
      *
      * @throws IllegalArgumentException if [defaultPrice] is negative or [productIds] contains `null`
      */
@@ -67,7 +67,11 @@ class ProductCatalogOptimizer(
         return scope.future { calculateBatchValue(query, defaultPrice) }
     }
 
-    /** Cancels running calculations and shuts down the virtual-thread executor. Repeated calls have no effect. */
+    /**
+     * Cancels calculations started by [calculateBatchValueAsync] and shuts down the virtual-thread executor.
+     *
+     * Repository lookups that are already blocked are not interrupted. Repeated calls have no effect.
+     */
     override fun close() {
         scope.cancel()
         LoomDispatcher.close()

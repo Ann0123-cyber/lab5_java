@@ -79,7 +79,7 @@ e: src/main/kotlin/ua/kpi/comsys/polyglot/kotlin/ProductCatalogOptimizer.kt:42:5
 
 Тому 10 запитів по 150–250 мс виконуються приблизно за час найдовшого з них, а не за 1,5–2,5 с.
 
-Сервіс володіє власним executor-ом і `CoroutineScope`, тому реалізує `AutoCloseable`. `close()` скасовує незавершені обчислення і зупиняє executor; повторний виклик безпечний. Після `close()` нові виклики не зависають: `calculateBatchValueAsync` повертає вже скасований future, `join()` якого кидає `CancellationException`.
+Сервіс володіє власним executor-ом і `CoroutineScope`, тому реалізує `AutoCloseable`. `close()` скасовує обчислення, запущені через `calculateBatchValueAsync`, і зупиняє executor; запити, що вже заблоковані у `Thread.sleep`, не перериваються, а завершуються самі. Повторний виклик безпечний. Після `close()` нові виклики не зависають: `calculateBatchValueAsync` повертає future, `join()` якого кидає `CancellationException`.
 
 ## ABI, зручний для Java
 

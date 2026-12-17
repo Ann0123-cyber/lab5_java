@@ -28,7 +28,7 @@ class JavaProductRepositoryTest {
 
     @Test
     fun `unknown product has no price`() {
-        assertNull(repository.findBasePrice(404L))
+        assertNull(repository.findBasePrice(UNKNOWN_ID))
     }
 
     @Test
@@ -50,6 +50,7 @@ class JavaProductRepositoryTest {
     }
 
     private companion object {
+        const val UNKNOWN_ID = 404L
         val MIN_DELAY = 150.milliseconds
         val MAX_DELAY = 250.milliseconds
         val SCHEDULING_TOLERANCE = 100.milliseconds
